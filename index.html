@@ -9,18 +9,20 @@
 .token{position:relative;flex:none;width:clamp(9px,2.5vw,20px);overflow:hidden}.token::before{content:"";position:absolute;inset:12% 13% 31%;background:var(--fur);clip-path:polygon(0 0,36% 28%,64% 28%,100% 0,95% 100%,5% 100%)}.token.collie::before{inset:3% 10% 30%;border-radius:45%;clip-path:polygon(0 0,35% 5%,46% 60%,54% 60%,65% 5%,100% 0,92% 100%,8% 100%)}.token.floppy::before{inset:24% 9% 16%;border-radius:45%;clip-path:none}.dog-face{position:absolute;inset:31% 18% 12%;border-radius:48%;background:radial-gradient(circle at 26% 34%,#30213b 9%,transparent 12%),radial-gradient(circle at 74% 34%,#30213b 9%,transparent 12%),radial-gradient(ellipse at 50% 69%,#30213b 12%,transparent 16%),radial-gradient(ellipse at 50% 82%,#fff4da 49%,transparent 52%),var(--fur)}.collie .dog-face{background:radial-gradient(circle at 28% 36%,white 6%,transparent 10%),radial-gradient(circle at 72% 36%,white 6%,transparent 10%),radial-gradient(ellipse at 50% 73%,#24213a 12%,transparent 16%),radial-gradient(ellipse at 50% 90%,white 47%,transparent 51%),linear-gradient(90deg,var(--fur) 39%,white 40% 60%,var(--fur) 61%)}
 .tile[data-kind=place]>span:first-of-type{text-align:center;overflow-wrap:anywhere}.tile:has(.token) i{display:none}.tile:has(.token) .tokens{display:grid;grid-template-columns:repeat(2,auto);gap:1px}.tile .token{width:clamp(18px,5.5vw,32px);border:1px solid #fff}.tile:has(.token:only-child) .tokens{grid-template-columns:auto}.tile:has(.token:nth-child(3)) .token{width:clamp(14px,4.3vw,24px)}.tile:has(.token:nth-child(3)) .place-price{display:none}.player .token{width:36px}
 .center{position:relative}.cash-pop{position:absolute;z-index:1;top:12%;left:50%;transform:translateX(-50%);padding:6px 14px;border:2px solid #fff;border-radius:18px;background:#a92149;color:white;font-size:clamp(26px,7vw,42px);white-space:nowrap;box-shadow:0 5px 12px #37203e45;pointer-events:none;animation:cash-pop .35s ease-out}.cash-pop[data-kind=lucky]{background:#146444}.cash-pop[hidden]{display:none}@keyframes cash-pop{from{opacity:0;transform:translate(-50%,18px) scale(.85)}}@media(prefers-reduced-motion:reduce){.cash-pop{animation:none}}
+#quiz{margin-bottom:12px}#quiz input{min-height:44px;width:8ch;padding:6px;font:inherit;border:2px solid #242243;border-radius:8px}
 </style>
 <main>
 <header><h1>大富翁小遊戲</h1><p>輪流擲骰逛小鎮。有人走完兩圈時，金額最多的人獲勝！</p></header>
 <div class="layout">
 <section aria-label="20 格小鎮棋盤">
 <div class="board" id="board"><div class="center"><span class="die" id="die" role="img" aria-label="尚未擲骰">🎲</span><strong id="turn">選擇玩家人數</strong><span id="cash-pop" class="cash-pop" aria-hidden="true" hidden></span></div></div>
-<div class="legend"><span>🏁 起點 +200 元</span><span>✦ 機會</span><span>! 懲罰</span><span>🏠 地點可買房</span></div>
+<div class="legend"><span>🏁 起點 +200 元</span><span>✦ 機會：答對才加錢</span><span>! 懲罰</span><span>🏠 地點可買房</span></div>
 </section>
 <aside aria-label="遊戲控制與玩家">
 <div class="controls"><select id="count" aria-label="玩家人數"><option value="2">2 位玩家</option><option value="3">3 位玩家</option><option value="4">4 位玩家</option></select><button id="music-toggle" type="button" aria-pressed="false">♫ 開啟音樂</button><button id="restart" hidden>重新開始</button><button class="primary" id="roll">開始遊戲</button></div>
 <p class="event" id="event" role="status" aria-live="polite">每位玩家從 1,000 元開始。</p>
 <div class="purchase" id="purchase" hidden><button id="buy">買房</button><button id="skip">略過</button></div>
+<form id="quiz" hidden><label for="answer" id="question"></label> <input id="answer" inputmode="numeric" pattern="[0-9]+" required autocomplete="off"> <button>確認答案</button></form>
 <div id="players"></div>
 </aside>
 </div>
@@ -29,7 +31,6 @@
 <script>
 const labels = {start:['🏁','起點'], place:['🏠','地點'], lucky:['✦','機會'], penalty:['!','懲罰']};
 const cards = {
-  lucky:[[100,'找到福袋'],[200,'抽中小獎'],[500,'贏得摸彩頭獎']],
   penalty:[[-100,'修補雨傘'],[-200,'更換破掉的輪胎'],[-300,'弄丟錢包']]
 };
 const dogs = [
@@ -95,6 +96,7 @@ let ended = false;
 let generation = 0;
 let owners = new Map();
 let pendingPurchase = null;
+let pendingQuiz = null;
 const money = value => value.toLocaleString('zh-TW') + ' 元';
 const token = player => '<span class="token '+player.style+'" style="--color:'+player.color+';--fur:'+player.fur+'" role="img" aria-label="'+player.name+'" title="'+player.name+'"><span class="dog-face"></span></span>';
 const randomIndex = length => Math.floor(Math.random()*length);
@@ -154,6 +156,9 @@ function begin() {
   owners = new Map();
   pendingPurchase = null;
   $('purchase').hidden = true;
+  pendingQuiz = null;
+  $('quiz').hidden = true;
+  $('quiz').reset();
   report('柴犬先擲骰子。');
   render();
 }
@@ -187,6 +192,20 @@ async function rollTurn() {
   if (laps > priorLaps) {
     player.cash += 200;
     notes.push('通過起點，獲得 200 元。');
+  }
+  if (kind === 'lucky') {
+    const reward = [100,200,500][randomIndex(3)];
+    const a = randomIndex(8)+2;
+    const b = randomIndex(8)+2;
+    const division = randomIndex(2) === 1;
+    pendingQuiz = {player, notes, reward, answer:division ? b : a*b};
+    $('question').textContent = division ? a*b+' ÷ '+a+' = ?' : a+' × '+b+' = ?';
+    $('quiz').reset();
+    $('quiz').hidden = false;
+    notes.push('機會格！答對可獲得 '+money(reward)+'。');
+    report(notes.join(''),'lucky');
+    render();
+    return;
   }
   if (cards[kind]) {
     const [delta,title] = cards[kind][randomIndex(cards[kind].length)];
@@ -250,6 +269,21 @@ function settlePurchase(buy) {
   }
   finishTurn(player,notes,'place');
 }
+$('quiz').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!pendingQuiz) return;
+  const {player, notes, reward, answer} = pendingQuiz;
+  pendingQuiz = null;
+  $('quiz').hidden = true;
+  if (Number($('answer').value) === answer) {
+    player.cash += reward;
+    showCashPopup(reward);
+    notes.push('答對了！獲得 '+money(reward)+'。');
+  } else {
+    notes.push('答錯了，正確答案是 '+answer+'。這次沒有獎金。');
+  }
+  finishTurn(player,notes,'lucky');
+});
 $('buy').addEventListener('click',() => settlePurchase(true));
 $('skip').addEventListener('click',() => settlePurchase(false));
 $('roll').addEventListener('click',rollTurn);
