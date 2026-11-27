@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大富翁小遊戲｜骰子小鎮</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff6e6;color:#252344;font:600 16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(12px,4vw,38px)}header{margin-bottom:22px}h1{font-size:clamp(30px,6vw,56px);margin:0;letter-spacing:-.06em}header p{margin:6px 0;color:#514a67}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,.5fr);gap:18px;align-items:start}.board{display:grid;grid-template:repeat(6,minmax(0,1fr))/repeat(6,minmax(0,1fr));gap:4px;aspect-ratio:1;padding:8px;background:#242243;border-radius:24px}.tile{display:grid;align-content:center;justify-items:center;background:#fff7dd;border-radius:9px;position:relative;line-height:1.15;font-size:clamp(9px,2.3vw,14px);min-width:0}.tile i{font-style:normal;font-size:1.35em}.tile[data-kind=start]{background:#fae282}.tile[data-kind=lucky]{background:#bdf4c8}.tile[data-kind=penalty]{background:#ffd0dc}.tile[data-landed]{outline:3px solid white;outline-offset:-2px}.tokens{display:flex;gap:2px;min-height:15px;align-items:center}.token{background:var(--color);color:white;border-radius:50%;display:inline-grid;place-items:center;width:clamp(9px,2.45vw,20px);aspect-ratio:1;font-size:clamp(7px,1.6vw,12px);font-weight:900}.center{grid-area:2/2/6/6;border-radius:14px;background:#cfc5ff;display:grid;place-content:center;justify-items:center;text-align:center;padding:8px;gap:8px}.center strong{font-size:clamp(16px,4vw,32px)}.die{font-size:clamp(48px,12vw,106px);line-height:1}.rolling{animation:shake .15s infinite alternate}@keyframes shake{to{transform:rotate(18deg) scale(.93)}}aside{background:white;border:2px solid #242243;border-radius:20px;padding:14px}.controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button,select{font:inherit;min-height:44px;border-radius:10px;border:2px solid #242243;padding:5px 10px;background:#fff}button{cursor:pointer}button:disabled,select:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #7556e8;outline-offset:2px}.primary{background:#f9d465;flex:1 0 100%;box-shadow:0 3px #242243}.primary:active{transform:translateY(2px);box-shadow:none}.event{min-height:72px;margin:0 0 12px;padding:10px;border-radius:10px;background:#f1edff}.event.lucky{background:#dcf9e3}.event.penalty{background:#ffe4ec}.player{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #e5def4}.player.active{background:#fff6d8;border-radius:8px}.player .token{width:24px;font-size:13px}small{display:block;color:#514a67;font-size:12px}.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13px}@media(max-width:670px){.layout{grid-template-columns:1fr}header{margin-bottom:12px}.board{max-width:480px;width:100%;margin:auto}}@media(prefers-reduced-motion:reduce){.rolling{animation:none}}
+</style>
+<main>
+<header><h1>大富翁小遊戲</h1><p>輪流擲骰逛小鎮。有人走完兩圈時，金額最多的人獲勝！</p></header>
+<div class="layout">
+<section aria-label="20 格小鎮棋盤">
+<div class="board" id="board"><div class="center"><span class="die" id="die" role="img" aria-label="尚未擲骰">🎲</span><strong id="turn">選擇玩家人數</strong></div></div>
+<div class="legend"><span>🏁 起點 +200 元</span><span>✦ 機會</span><span>! 懲罰</span><span>· 普通</span></div>
+</section>
+<aside aria-label="遊戲控制與玩家">
+<div class="controls"><select id="count" aria-label="玩家人數"><option value="2">2 位玩家</option><option value="3">3 位玩家</option><option value="4">4 位玩家</option></select><button id="restart" hidden>重新開始</button><button class="primary" id="roll">開始遊戲</button></div>
+<p class="event" id="event" role="status" aria-live="polite">每位玩家從 1,000 元開始。</p>
+<div id="players"></div>
+</aside>
+</div>
+</main>
+<script>
+const labels = {start:['🏁','起點'], normal:['·','普通'], lucky:['✦','機會'], penalty:['!','懲罰']};
+const cards = {
+  lucky:[[100,'找到福袋'],[200,'抽中小獎'],[500,'贏得摸彩頭獎']],
+  penalty:[[-100,'修補雨傘'],[-200,'更換破掉的輪胎'],[-300,'弄丟錢包']]
+};
+const colors = ['#a32b55','#086c63','#5638b2','#a34310'];
+const faces = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+const track = Array.from({length:20}, (_,i) => {
+  const kind = i === 0 ? 'start' : i % 4 === 2 ? 'lucky' : i % 4 === 3 ? 'penalty' : 'normal';
+  const coords = i < 6 ? [1,i+1] : i < 11 ? [i-4,6] : i < 16 ? [6,16-i] : [21-i,1];
+  return {kind, coords};
+});
+const $ = id => document.getElementById(id);
+const tiles = track.map(({kind,coords}, i) => {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  tile.dataset.kind = kind;
+  tile.style.gridArea = coords.join('/');
+  tile.title = '第 ' + (i+1) + ' 格・' + labels[kind][1];
+  tile.innerHTML = '<i aria-hidden="true">'+labels[kind][0]+'</i><span>'+labels[kind][1]+'</span><span class="tokens"></span>';
+  $('board').append(tile);
+  return tile;
+});
+let players = [];
+let current = 0;
+let landed = -1;
+let busy = false;
+let ended = false;
+let generation = 0;
+const money = value => value.toLocaleString('zh-TW') + ' 元';
+const token = player => '<span class="token" style="--color:'+player.color+'" aria-label="'+player.name+'">'+player.number+'</span>';
+const randomIndex = length => Math.floor(Math.random()*length);
+const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function report(text, kind='') {
+  $('event').textContent = text;
+  $('event').className = 'event ' + kind;
+}
+function render() {
+  tiles.forEach((tile,i) => {
+    tile.toggleAttribute('data-landed',i === landed);
+    tile.querySelector('.tokens').innerHTML = players.filter(player => player.steps % track.length === i).map(token).join('');
+  });
+  $('players').innerHTML = players.map((player,i) => {
+    const position = player.steps % track.length;
+    const active = i === current && !ended;
+    return '<div class="player'+(active?' active':'')+'"'+(active?' aria-current="true"':'')+'>'+
+      token(player)+'<div>'+player.name+'<small>第 '+(position+1)+' 格・'+labels[track[position].kind][1]+' · '+Math.floor(player.steps/track.length)+' 圈</small></div><b>'+money(player.cash)+'</b></div>';
+  }).join('');
+  $('turn').textContent = ended ? '遊戲結束' : '輪到'+players[current].name;
+}
+function begin() {
+  generation++;
+  players = colors.slice(0,Number($('count').value)).map((color,i) => ({
+    name:'玩家 '+(i+1), number:i+1, color, steps:0, cash:1000
+  }));
+  current = 0;
+  landed = -1;
+  busy = false;
+  ended = false;
+  $('die').classList.remove('rolling');
+  $('die').textContent = '🎲';
+  $('die').ariaLabel = '尚未擲骰';
+  $('roll').textContent = '擲骰子';
+  $('roll').disabled = false;
+  $('restart').hidden = false;
+  report('玩家 1 先擲骰子。');
+  render();
+}
+async function rollTurn() {
+  if (!players.length) {begin();return;}
+  if (busy || ended) return;
+  const round = generation;
+  const player = players[current];
+  const points = randomIndex(faces.length)+1;
+  const priorLaps = Math.floor(player.steps/track.length);
+  busy = true;
+  landed = -1;
+  $('roll').disabled = true;
+  $('die').textContent = faces[points-1];
+  $('die').ariaLabel = points+' 點';
+  $('die').classList.add('rolling');
+  if (!reducedMotion.matches) await pause(190);
+  if (round !== generation) return;
+  $('die').classList.remove('rolling');
+  for (let step=0;step<points;step++) {
+    player.steps++;
+    render();
+    if (!reducedMotion.matches) await pause(94);
+    if (round !== generation) return;
+  }
+  landed = player.steps % track.length;
+  const laps = Math.floor(player.steps/track.length);
+  const kind = track[landed].kind;
+  const notes = [player.name+'擲出 '+points+' 點。'];
+  if (laps > priorLaps) {
+    player.cash += 200;
+    notes.push('通過起點，獲得 200 元。');
+  }
+  if (cards[kind]) {
+    const [delta,title] = cards[kind][randomIndex(cards[kind].length)];
+    player.cash += delta;
+    notes.push(labels[kind][1]+'卡：'+title+'，'+(delta > 0 ? '獲得 ' : '扣除 ')+money(Math.abs(delta))+'。');
+  } else if (kind === 'normal') {
+    notes.push('抵達普通格。');
+  }
+  if (laps >= 2) {
+    ended = true;
+    const top = Math.max(...players.map(entry => entry.cash));
+    const winners = players.filter(entry => entry.cash === top).map(entry => entry.name);
+    notes.push(player.name+'跑完兩圈！'+winners.join('、')+'以 '+money(top)+(winners.length > 1 ? ' 並列獲勝！' : ' 獲勝！'));
+  } else {
+    current = (current+1) % players.length;
+    notes.push('下一位：'+players[current].name+'。');
+  }
+  report(notes.join(''),kind);
+  busy = false;
+  $('roll').disabled = ended;
+  render();
+}
+$('roll').addEventListener('click',rollTurn);
+$('restart').addEventListener('click',begin);
+$('count').addEventListener('change',() => {
+  if (players.length) report('按「重新開始」套用新的人數。');
+});
+</script>
+</html>
