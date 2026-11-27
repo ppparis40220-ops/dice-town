@@ -6,6 +6,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fff6e6;color:#252344;font:600 16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(12px,4vw,38px)}header{margin-bottom:22px}h1{font-size:clamp(30px,6vw,56px);margin:0;letter-spacing:-.06em}header p{margin:6px 0;color:#514a67}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,.5fr);gap:18px;align-items:start}.board{display:grid;grid-template:repeat(6,minmax(0,1fr))/repeat(6,minmax(0,1fr));gap:4px;aspect-ratio:1;padding:8px;background:#242243;border-radius:24px}.tile{display:grid;align-content:center;justify-items:center;background:#fff7dd;border-radius:9px;position:relative;line-height:1.15;font-size:clamp(9px,2.3vw,14px);min-width:0}.tile i{font-style:normal;font-size:1.35em}.tile[data-kind=start]{background:#fae282}.tile[data-kind=lucky]{background:#bdf4c8}.tile[data-kind=penalty]{background:#ffd0dc}.tile[data-landed]{outline:3px solid white;outline-offset:-2px}.tokens{display:flex;gap:2px;min-height:15px;align-items:center}.token{background:var(--color);color:white;border-radius:50%;display:inline-grid;place-items:center;width:clamp(9px,2.45vw,20px);aspect-ratio:1;font-size:clamp(7px,1.6vw,12px);font-weight:900}.center{grid-area:2/2/6/6;border-radius:14px;background:#cfc5ff;display:grid;place-content:center;justify-items:center;text-align:center;padding:8px;gap:8px}.center strong{font-size:clamp(16px,4vw,32px)}.die{font-size:clamp(48px,12vw,106px);line-height:1}.rolling{animation:shake .15s infinite alternate}@keyframes shake{to{transform:rotate(18deg) scale(.93)}}aside{background:white;border:2px solid #242243;border-radius:20px;padding:14px}.controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button,select{font:inherit;min-height:44px;border-radius:10px;border:2px solid #242243;padding:5px 10px;background:#fff}button{cursor:pointer}button:disabled,select:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #7556e8;outline-offset:2px}.primary{background:#f9d465;flex:1 0 100%;box-shadow:0 3px #242243}.primary:active{transform:translateY(2px);box-shadow:none}.event{min-height:72px;margin:0 0 12px;padding:10px;border-radius:10px;background:#f1edff}.event.lucky{background:#dcf9e3}.event.penalty{background:#ffe4ec}.player{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid #e5def4}.player.active{background:#fff6d8;border-radius:8px}.player .token{width:24px;font-size:13px}small{display:block;color:#514a67;font-size:12px}.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:13px}@media(max-width:670px){.layout{grid-template-columns:1fr}header{margin-bottom:12px}.board{max-width:480px;width:100%;margin:auto}}@media(prefers-reduced-motion:reduce){.rolling{animation:none}}
 .tile[data-kind=place]{background:#d9f2fb}.tile[data-owner]{box-shadow:inset 0 0 0 2px var(--owner)}.place-price{font-size:.82em}.purchase{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.purchase[hidden]{display:none}.purchase button:first-child{background:#bdf4c8}
+.token{position:relative;flex:none;width:clamp(9px,2.5vw,20px);overflow:hidden}.token::before{content:"";position:absolute;inset:12% 13% 31%;background:var(--fur);clip-path:polygon(0 0,36% 28%,64% 28%,100% 0,95% 100%,5% 100%)}.token.corgi::before{inset:3% 10% 30%;border-radius:45%;clip-path:polygon(0 0,35% 5%,46% 60%,54% 60%,65% 5%,100% 0,92% 100%,8% 100%)}.token.floppy::before{inset:24% 9% 16%;border-radius:45%;clip-path:none}.dog-face{position:absolute;inset:31% 18% 12%;border-radius:48%;background:radial-gradient(circle at 26% 34%,#30213b 9%,transparent 12%),radial-gradient(circle at 74% 34%,#30213b 9%,transparent 12%),radial-gradient(ellipse at 50% 69%,#30213b 12%,transparent 16%),radial-gradient(ellipse at 50% 82%,#fff4da 49%,transparent 52%),var(--fur)}.corgi .dog-face{inset-inline:13%;background-color:#d98948}
 </style>
 <main>
 <header><h1>大富翁小遊戲</h1><p>輪流擲骰逛小鎮。有人走完兩圈時，金額最多的人獲勝！</p></header>
@@ -28,7 +29,12 @@ const cards = {
   lucky:[[100,'找到福袋'],[200,'抽中小獎'],[500,'贏得摸彩頭獎']],
   penalty:[[-100,'修補雨傘'],[-200,'更換破掉的輪胎'],[-300,'弄丟錢包']]
 };
-const colors = ['#a32b55','#086c63','#5638b2','#a34310'];
+const dogs = [
+  {name:'柴犬', style:'shiba', color:'#a32b55', fur:'#edaa5b'},
+  {name:'柯基', style:'corgi', color:'#086c63', fur:'#d98948'},
+  {name:'貴賓犬', style:'floppy', color:'#5638b2', fur:'#bd805d'},
+  {name:'米格魯', style:'floppy', color:'#704019', fur:'#e8c190'}
+];
 const faces = ['⚀','⚁','⚂','⚃','⚄','⚅'];
 const places = [
   ['花市',150], ['書店街',200], ['麵包巷',250],
@@ -69,7 +75,7 @@ let generation = 0;
 let owners = new Map();
 let pendingPurchase = null;
 const money = value => value.toLocaleString('zh-TW') + ' 元';
-const token = player => '<span class="token" style="--color:'+player.color+'" aria-label="'+player.name+'">'+player.number+'</span>';
+const token = player => '<span class="token '+player.style+'" style="--color:'+player.color+';--fur:'+player.fur+'" role="img" aria-label="'+player.name+'" title="'+player.name+'"><span class="dog-face"></span></span>';
 const randomIndex = length => Math.floor(Math.random()*length);
 const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -98,8 +104,8 @@ function render() {
 }
 function begin() {
   generation++;
-  players = colors.slice(0,Number($('count').value)).map((color,i) => ({
-    name:'玩家 '+(i+1), number:i+1, color, steps:0, cash:1000, houses:0
+  players = dogs.slice(0,Number($('count').value)).map(dog => ({
+    ...dog, steps:0, cash:1000, houses:0
   }));
   current = 0;
   landed = -1;
@@ -114,7 +120,7 @@ function begin() {
   owners = new Map();
   pendingPurchase = null;
   $('purchase').hidden = true;
-  report('玩家 1 先擲骰子。');
+  report('柴犬先擲骰子。');
   render();
 }
 async function rollTurn() {
