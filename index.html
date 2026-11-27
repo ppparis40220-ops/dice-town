@@ -197,9 +197,14 @@ async function rollTurn() {
     const reward = [100,200,500][randomIndex(3)];
     const a = randomIndex(8)+2;
     const b = randomIndex(8)+2;
-    const division = randomIndex(2) === 1;
-    pendingQuiz = {player, notes, reward, answer:division ? b : a*b};
-    $('question').textContent = division ? a*b+' ÷ '+a+' = ?' : a+' × '+b+' = ?';
+    const c = randomIndex(8)+2;
+    const divideLast = randomIndex(2) === 1;
+    const question = divideLast
+      ? `(${a*b} + ${a} × ${c}) ÷ ${a} − ${b} = ?`
+      : `(${a*b} ÷ ${a} + ${c}) × ${a} − ${b} = ?`;
+    const answer = divideLast ? c : (b+c)*a-b;
+    pendingQuiz = {player, notes, reward, answer};
+    $('question').textContent = question;
     $('quiz').reset();
     $('quiz').hidden = false;
     notes.push('機會格！答對可獲得 '+money(reward)+'。');
