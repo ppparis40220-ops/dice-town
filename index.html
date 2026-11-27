@@ -109,6 +109,13 @@ function hideCashPopup() {
   clearTimeout(cashPopupTimeout);
   $('cash-pop').hidden = true;
 }
+function showCashPopup(delta) {
+  const popup = $('cash-pop');
+  popup.dataset.kind = delta > 0 ? 'lucky' : 'penalty';
+  popup.textContent = (delta > 0 ? '+' : '−') + money(Math.abs(delta));
+  popup.hidden = false;
+  cashPopupTimeout = setTimeout(hideCashPopup,2600);
+}
 function begin() {
   hideCashPopup();
   generation++;
@@ -165,11 +172,7 @@ async function rollTurn() {
   if (cards[kind]) {
     const [delta,title] = cards[kind][randomIndex(cards[kind].length)];
     player.cash += delta;
-    const popup = $('cash-pop');
-    popup.dataset.kind = kind;
-    popup.textContent = (delta > 0 ? '+' : '−') + money(Math.abs(delta));
-    popup.hidden = false;
-    cashPopupTimeout = setTimeout(hideCashPopup,2600);
+    showCashPopup(delta);
     notes.push(labels[kind][1]+'卡：'+title+'，'+(delta > 0 ? '獲得 ' : '扣除 ')+money(Math.abs(delta))+'。');
   } else if (kind === 'place') {
     const [name, price] = track[landed].place;
@@ -177,6 +180,14 @@ async function rollTurn() {
     notes.push('抵達'+name+'。');
     if (owner) {
       notes.push('房屋已由'+owner.name+'買下。');
+      if (owner !== player) {
+        const fine = 150;
+        player.cash -= fine;
+        showCashPopup(-fine);
+        notes.push('停在別人的地點，罰款 '+money(fine)+'。');
+        finishTurn(player,notes,'penalty');
+        return;
+      }
     } else if (player.cash < price) {
       notes.push('買房需要 '+money(price)+'，目前金額不足。');
     } else {
